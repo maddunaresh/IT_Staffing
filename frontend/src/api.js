@@ -1,3 +1,10 @@
+let unauthorizedHandler = null;
+
+// App.jsx registers this so an expired or invalid token signs the user out.
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 async function request(path, options = {}) {
   let response;
 
@@ -9,13 +16,29 @@ async function request(path, options = {}) {
 
   const data = await response.json().catch(() => null);
 
+  const sentToken = Boolean(options.headers?.Authorization);
+
+  if (response.status === 401 && sentToken) {
+    unauthorizedHandler?.();
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
   if (!response.ok) {
     let message = "The request could not be completed.";
 
     if (typeof data?.detail === "string") {
       message = data.detail;
     } else if (Array.isArray(data?.detail)) {
-      message = data.detail.map((item) => item.msg).join(". ");
+      message = data.detail
+        .map((item) => {
+          const text = item.msg ?? item.message;
+          const field = (item.loc ?? item.field ?? [])
+            .filter((part) => part !== "body")
+            .join(" > ");
+          return field ? `${field}: ${text}` : text;
+        })
+        .filter(Boolean)
+        .join(". ");
     }
 
     throw new Error(message);
@@ -50,5 +73,122 @@ export function createUser(token, userData) {
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(userData),
+  });
+}
+
+// ---------- Recruiting module ----------
+
+function authHeaders(token, json = false) {
+  return {
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+export function getConsultants(token, { offset = 0, limit = 20, search = "", hotlisted } = {}) {
+  const params = new URLSearchParams({ offset, limit });
+  if (search) params.set("search", search);
+  if (hotlisted !== undefined && hotlisted !== null) params.set("hotlisted", hotlisted);
+
+  return request(`/consultants?${params}`, { headers: authHeaders(token) });
+}
+
+export function getConsultant(token, consultantId) {
+  return request(`/consultants/${consultantId}`, { headers: authHeaders(token) });
+}
+
+export function addConsultant(token, profile) {
+  return request("/consultants", {
+    method: "POST",
+    headers: authHeaders(token, true),
+    body: JSON.stringify(profile),
+  });
+}
+
+export function updateConsultant(token, consultantId, changes) {
+  return request(`/consultants/${consultantId}`, {
+    method: "PATCH",
+    headers: authHeaders(token, true),
+    body: JSON.stringify(changes),
+  });
+}
+
+export function getHotlist(token, { offset = 0, limit = 20 } = {}) {
+  const params = new URLSearchParams({ offset, limit });
+  return request(`/hotlist?${params}`, { headers: authHeaders(token) });
+}
+
+export function addToHotlist(token, consultantId) {
+  return request(`/hotlist/${consultantId}`, {
+    method: "PUT",
+    headers: authHeaders(token),
+  });
+}
+
+export function removeFromHotlist(token, consultantId) {
+  return request(`/hotlist/${consultantId}`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+}
+
+// ---------- Shared lookups ----------
+
+export function getSkills(token) {
+  return request("/lookups/skills", { headers: authHeaders(token) });
+}
+
+export function addSkill(token, name) {
+  return request("/lookups/skills", {
+    method: "POST",
+    headers: authHeaders(token, true),
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function getWorkAuthorizations(token) {
+  return request("/lookups/work-authorizations", { headers: authHeaders(token) });
+}
+
+export function addWorkAuthorization(token, name) {
+  return request("/lookups/work-authorizations", {
+    method: "POST",
+    headers: authHeaders(token, true),
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function getStates(token) {
+  return request("/lookups/states", { headers: authHeaders(token) });
+}
+
+// ---------- Super Admin: users ----------
+
+export function getUsers(token) {
+  return request("/admin/users", { headers: authHeaders(token) });
+}
+
+export function getRecruiters(token) {
+  return request("/admin/recruiters", { headers: authHeaders(token) });
+}
+
+export function getMarketers(token) {
+  return request("/admin/marketers", { headers: authHeaders(token) });
+}
+
+// ---------- Consultant documents ----------
+
+export function getDocuments(token, consultantId) {
+  return request(`/consultants/${consultantId}/documents`, { headers: authHeaders(token) });
+}
+
+export function uploadDocument(token, consultantId, file) {
+  const form = new FormData();
+  form.append("file", file);
+  // No Content-Type header: the browser sets the multipart boundary itself.
+  return request(`/consultants/${consultantId}/documents`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: form,
   });
 }

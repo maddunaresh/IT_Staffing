@@ -1,18 +1,30 @@
-import { useState } from "react";
-import SuperAdminPage from "./pages/SuperAdminPage";
-import {
-  Box,
-  Button,
-  Chip,
-  CssBaseline,
-  Paper,
-  Stack,
-  ThemeProvider,
-  Typography,
-  createTheme,
-} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { CssBaseline, ThemeProvider, createTheme } from "@mui/material";
 
 import LoginPage from "./pages/LoginPage";
+import Dashboard from "./pages/Dashboard";
+import { getCurrentUser, setUnauthorizedHandler } from "./api";
+
+// The session lives in sessionStorage so a page refresh keeps you signed in
+// (it is cleared when the browser tab is closed).
+const SESSION_KEY = "it-staffing-session";
+
+function loadSession() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(session) {
+  try {
+    if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Storage can be unavailable (e.g. private mode).
+  }
+}
 
 const theme = createTheme({
   palette: {
@@ -52,65 +64,42 @@ const theme = createTheme({
 });
 
 export default function App() {
-  const [session, setSession] = useState(null);
+  const [session, setSessionState] = useState(loadSession);
+
+  const setSession = useCallback((next) => {
+    saveSession(next);
+    setSessionState(next);
+  }, []);
+
+  // Any 401 on an authenticated request sends the user back to the login page.
+  useEffect(() => {
+    setUnauthorizedHandler(() => setSession(null));
+    return () => setUnauthorizedHandler(null);
+  }, [setSession]);
+
+  // After a refresh, check the saved token is still valid and refresh the profile.
+  const savedToken = session?.token;
+  useEffect(() => {
+    if (!savedToken) return;
+    getCurrentUser(savedToken)
+      .then((user) =>
+        setSessionState((current) =>
+          current?.token === savedToken ? { ...current, user } : current
+        )
+      )
+      .catch(() => {}); // a 401 is already handled by the unauthorized handler
+  }, [savedToken]);
+
+  const page = session ? (
+    <Dashboard session={session} onSignOut={() => setSession(null)} />
+  ) : (
+    <LoginPage onLogin={setSession} />
+  );
 
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-
-      {!session ? (
-       <LoginPage onLogin={setSession} />
-) : session.role === "Super Admin" ? (
-  <SuperAdminPage
-    session={session}
-    onSignOut={() => setSession(null)}
-  />
-) : (
-        <Box sx={{ maxWidth: 960, mx: "auto", p: { xs: 3, md: 6 } }}>
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            spacing={2}
-            sx={{ mb: 4 }}
-          >
-            <Typography variant="h6" fontWeight={700}>
-              TalentWorkspace
-            </Typography>
-
-            <Button
-              variant="outlined"
-              onClick={() => setSession(null)}
-            >
-              Sign out
-            </Button>
-          </Stack>
-
-          <Paper
-            variant="outlined"
-            sx={{ p: { xs: 3, md: 5 }, borderColor: "#e2e8f0" }}
-          >
-            <Chip label={session.role} color="primary" sx={{ mb: 2 }} />
-
-            <Typography variant="h4" fontWeight={700} sx={{ mb: 1 }}>
-              Welcome, {session.user.full_name}
-            </Typography>
-
-            <Typography color="text.secondary">
-              {session.user.email}
-            </Typography>
-
-            <Typography sx={{ mt: 3 }}>
-              You have successfully signed in to your{" "}
-              {session.role.toLowerCase()} workspace.
-            </Typography>
-
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              Your module screens will be added here next.
-            </Typography>
-          </Paper>
-        </Box>
-      )}
+      {page}
     </ThemeProvider>
   );
 }

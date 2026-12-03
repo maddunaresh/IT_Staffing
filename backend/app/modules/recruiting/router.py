@@ -1,4 +1,7 @@
 import json
+import logging
+
+logger = logging.getLogger("uvicorn.error")
 from typing import Annotated, Any
 
 from fastapi import (
@@ -169,6 +172,7 @@ def save_profile(db: Session) -> None:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
+        logger.error("Save consultant failed: %s", exc.orig)
 
         raise HTTPException(
             status_code=409,
@@ -177,7 +181,6 @@ def save_profile(db: Session) -> None:
                 "Check whether the email is already in use."
             ),
         ) from exc
-
 
 @router.post("/consultants", status_code=201)
 def add_consultant(

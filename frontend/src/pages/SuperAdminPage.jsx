@@ -28,7 +28,7 @@ const roleOptions = [
   { label: "Marketer", value: "Bench Sales Marketer" },
 ];
 
-export default function SuperAdminPage({ session, onSignOut }) {
+export default function SuperAdminPage({ session, onSignOut, onOpenConsultants }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
@@ -103,17 +103,20 @@ function handleDialogClose(_event, reason) {
     <Box component="main" sx={{ maxWidth: 1120, mx: "auto", p: { xs: 2, md: 5 } }}>
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        justifyContent="space-between"
-        alignItems={{ xs: "stretch", sm: "center" }}
         spacing={2}
-        sx={{ mb: 3 }}
+        sx={{ mb: 3, justifyContent: "space-between", alignItems: { xs: "stretch", sm: "center" } }}
       >
-        <Typography component="h1" variant="h4" fontWeight={700}>
+        <Typography component="h1" variant="h4" sx={{ fontWeight: 700 }}>
           User Management
         </Typography>
 
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
           <Button onClick={onSignOut}>Sign out</Button>
+          {onOpenConsultants && (
+            <Button variant="outlined" onClick={onOpenConsultants}>
+              Consultants
+            </Button>
+          )}
           <Button variant="contained" onClick={openDialog}>
             Create User
           </Button>
