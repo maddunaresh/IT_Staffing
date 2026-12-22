@@ -1,6 +1,6 @@
 """Sending emails (SMTP) - used to send login details to new users.
 
-Settings come from backend/.env (see SMTP_* settings).
+Settings come from app/core/config.py (SMTP_* values in backend/.env).
 For local testing without a mail server set EMAIL_CONSOLE_MODE=true:
 emails are printed in the FastAPI terminal instead of being sent.
 Never turn that on in production (it prints passwords to the log).
@@ -10,29 +10,8 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
-from pathlib import Path
-from typing import Literal
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
-class EmailSettings(BaseSettings):
-    smtp_host: str = ""
-    smtp_port: int = 587
-    smtp_username: str = ""
-    smtp_password: str = ""
-    smtp_from: str = ""
-    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
-    app_login_url: str = "http://localhost:5173"
-    email_console_mode: bool = False
-
-    model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[2] / ".env",
-        extra="ignore",
-    )
-
-
-email_settings = EmailSettings()
+from app.core.config import settings as email_settings
 
 
 class EmailNotSentError(Exception):

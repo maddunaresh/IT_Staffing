@@ -1,21 +1,13 @@
+"""Login tokens (JWT)."""
+
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import jwt
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.config import settings
 
-class Settings(BaseSettings):
-    jwt_secret: str = Field(min_length=64)
-
-    model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[2] / ".env",
-        extra="ignore",
-    )
-
-
-settings = Settings()
+ALGORITHM = "HS256"
+ISSUER = "it-staffing-api"
 
 
 def create_access_token(user_id: int) -> str:
@@ -23,19 +15,21 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode(
         {
             "sub": str(user_id),
-            "iss": "it-staffing-api",
+            "iss": ISSUER,
             "iat": now,
-            "exp": now + timedelta(minutes=30),
+            "exp": now + timedelta(minutes=settings.access_token_minutes),
         },
         settings.jwt_secret,
-        algorithm="HS256",
+        algorithm=ALGORITHM,
     )
+
+
 def decode_access_token(token: str) -> int:
     claims = jwt.decode(
         token,
         settings.jwt_secret,
-        algorithms=["HS256"],
-        issuer="it-staffing-api",
+        algorithms=[ALGORITHM],
+        issuer=ISSUER,
         options={"require": ["sub", "iss", "iat", "exp"]},
     )
     return int(claims["sub"])

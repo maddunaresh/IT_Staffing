@@ -1,0 +1,24 @@
+# Web framework
+fastapi==0.162.4
+uvicorn==0.54.0
+python-multipart==0.0.32
+
+# Database (SQL Server)
+SQLAlchemy==2.0.57
+pyodbc==5.3.0
+alembic==1.20.1
+
+# Settings and validation
+pydantic==2.14.3
+pydantic-settings==2.15.0
+email-validator==2.3.0
+python-dotenv==1.2.4
+
+# Security
+PyJWT==2.15.1
+pwdlib==0.3.1
+argon2-cffi==25.1.0
+
+# Tests
+pytest==9.2.0
+httpx==0.28.1
