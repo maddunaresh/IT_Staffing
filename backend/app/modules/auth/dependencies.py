@@ -1,16 +1,31 @@
+"""Who is calling, and are they allowed?
+
+- get_current_user: any signed-in user who has already set their own password.
+- get_user_allowing_password_change: also lets in users who still have the
+  emailed temporary password (only for /auth/me and /auth/change-password).
+- require_permission(...): the user must have at least one of these permissions.
+"""
+
+from typing import Annotated
+
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import text
 
-from app.core.security import decode_access_token
-from app.db.session import engine
+from app.core.permissions import Permission
+from app.core.security import decode_access_token, password_version
+from app.db.session import DbSession
 from app.modules.auth.schemas import UserProfile
+from app.modules.auth.service import to_profile
+from app.modules.users.models import User
 
 bearer = HTTPBearer(auto_error=False)
 
+PASSWORD_CHANGE_REQUIRED = "Please change your temporary password to continue."
 
-def get_current_user(
+
+def get_user_allowing_password_change(
+    db: DbSession,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> UserProfile:
     unauthorized = HTTPException(
@@ -18,37 +33,43 @@ def get_current_user(
         detail="Missing or invalid access token",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
     if credentials is None:
         raise unauthorized
 
     try:
-        user_id = decode_access_token(credentials.credentials)
+        token = decode_access_token(credentials.credentials)
     except (jwt.InvalidTokenError, ValueError):
         raise unauthorized from None
 
-    with engine.connect() as connection:
-        user = connection.execute(
-            text("""
-                SELECT user_id, full_name, email
-                FROM dbo.Users
-                WHERE user_id = :user_id AND is_active = 1
-            """),
-            {"user_id": user_id},
-        ).mappings().one_or_none()
+    user = db.get(User, token.user_id)
+    if (
+        user is None
+        or not user.is_active
+        # Password changed after this token was issued -> signed out.
+        or token.password_version != password_version(user.password_changed_at)
+    ):
+        raise unauthorized
 
-        if user is None:
-            raise unauthorized
+    return to_profile(user)
 
-        roles = connection.execute(
-            text("""
-                SELECT r.role_name
-                FROM dbo.UserRoles AS ur
-                JOIN dbo.Roles AS r ON r.role_id = ur.role_id
-                WHERE ur.user_id = :user_id
-                ORDER BY r.role_name
-            """),
-            {"user_id": user_id},
-        ).scalars().all()
 
-    return UserProfile(**user, roles=list(roles))
+def get_current_user(
+    user: UserProfile = Depends(get_user_allowing_password_change),
+) -> UserProfile:
+    if user.must_change_password:
+        raise HTTPException(status_code=403, detail=PASSWORD_CHANGE_REQUIRED)
+    return user
+
+
+def require_permission(*needed: Permission):
+    """Dependency: the user needs at least ONE of the given permissions."""
+
+    def check(user: UserProfile = Depends(get_current_user)) -> UserProfile:
+        if not set(needed).intersection(user.permissions):
+            raise HTTPException(status_code=403, detail="You do not have permission for this action")
+        return user
+
+    return check
+
+
+CurrentUser = Annotated[UserProfile, Depends(get_current_user)]

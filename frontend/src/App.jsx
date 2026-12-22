@@ -3,6 +3,7 @@ import { CssBaseline, ThemeProvider, createTheme } from "@mui/material";
 
 import LoginPage from "./pages/LoginPage";
 import Dashboard from "./pages/Dashboard";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 import { getCurrentUser, setUnauthorizedHandler } from "./api";
 
 // The session lives in sessionStorage so a page refresh keeps you signed in
@@ -90,11 +91,20 @@ export default function App() {
       .catch(() => {}); // a 401 is already handled by the unauthorized handler
   }, [savedToken]);
 
-  const page = session ? (
-    <Dashboard session={session} onSignOut={() => setSession(null)} />
-  ) : (
-    <LoginPage onLogin={setSession} />
+  // A password change returns a new token (older tokens stop working).
+  const applyNewSession = useCallback(
+    (result) => setSession({ ...session, token: result.access_token, user: result.user }),
+    [session, setSession]
   );
+
+  let page;
+  if (!session) {
+    page = <LoginPage onLogin={setSession} />;
+  } else if (session.user.must_change_password) {
+    page = <ChangePasswordPage session={session} onChanged={applyNewSession} onSignOut={() => setSession(null)} />;
+  } else {
+    page = <Dashboard session={session} onSessionChange={applyNewSession} onSignOut={() => setSession(null)} />;
+  }
 
   return (
     <ThemeProvider theme={theme}>

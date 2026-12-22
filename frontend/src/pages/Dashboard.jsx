@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import {
   Box,
   ButtonBase,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Divider,
   ListItemIcon,
   Menu,
@@ -14,21 +17,25 @@ import {
 import WorkOutlinedIcon from "@mui/icons-material/WorkOutlined";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import LogoutIcon from "@mui/icons-material/Logout";
+import LockResetOutlinedIcon from "@mui/icons-material/LockResetOutlined";
 
 import UsersPage from "./UsersPage";
 import RecruitingPage from "./RecruitingPage";
 import InterviewsPage from "./InterviewsPage";
 import SubmissionsPage from "./SubmissionsPage";
+import ChangePasswordForm from "../components/account/ChangePasswordForm";
 
 const MARKETER = "Bench Sales Marketer";
 const BORDER = "#e2e8f0";
 
 // Which tabs each role sees, in display order.
-function tabsFor(roles) {
+function tabsFor(user) {
+  const roles = user.roles;
   const has = (role) => roles.includes(role);
+  const can = (permission) => (user.permissions ?? []).includes(permission);
   const tabs = [];
 
-  if (has("Super Admin")) tabs.push({ id: "users", label: "Users" });
+  if (can("employees.view")) tabs.push({ id: "users", label: "Employees" });
 
   if (has("Super Admin") || has("Manager") || has("Recruiter")) {
     tabs.push({ id: "recruiting", label: "Recruiting" });
@@ -60,8 +67,9 @@ const initials = (name = "") =>
     .map((part) => part[0].toUpperCase())
     .join("");
 
-export default function Dashboard({ session, onSignOut }) {
-  const tabs = tabsFor(session.user.roles);
+export default function Dashboard({ session, onSignOut, onSessionChange }) {
+  const tabs = tabsFor(session.user);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [tab, setTab] = useState(() => tabFromHash(tabs));
   const [menuAnchor, setMenuAnchor] = useState(null);
 
@@ -192,6 +200,18 @@ export default function Dashboard({ session, onSignOut }) {
             <MenuItem
               onClick={() => {
                 setMenuAnchor(null);
+                setPasswordOpen(true);
+              }}
+              sx={{ fontSize: 14, py: 1.25 }}
+            >
+              <ListItemIcon>
+                <LockResetOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              Change password
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
                 onSignOut();
               }}
               sx={{ fontSize: 14, py: 1.25 }}
@@ -204,6 +224,27 @@ export default function Dashboard({ session, onSignOut }) {
           </Menu>
         </Stack>
       </Box>
+
+      <Dialog open={passwordOpen} onClose={() => setPasswordOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          Change password
+          <Typography sx={{ fontSize: 13, color: "#667085" }}>You will stay signed in here; other browsers are signed out.</Typography>
+        </DialogTitle>
+        <DialogContent>
+          {passwordOpen && (
+            <Box sx={{ pt: 1 }}>
+              <ChangePasswordForm
+                session={session}
+                onCancel={() => setPasswordOpen(false)}
+                onChanged={(result) => {
+                  setPasswordOpen(false);
+                  onSessionChange(result);
+                }}
+              />
+            </Box>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Box component="main" sx={{ maxWidth: 1320, mx: "auto", px: { xs: 1.5, md: 3 }, py: { xs: 2, md: 3 } }}>
         {tab === "users" && <UsersPage session={session} />}

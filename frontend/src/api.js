@@ -67,6 +67,19 @@ export function getCurrentUser(token) {
   });
 }
 
+// Works with the temporary password too. Returns a new session { access_token, user }:
+// the old token stops working after a password change.
+export function changePassword(token, currentPassword, newPassword) {
+  return request("/auth/change-password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+}
+
 export function createUser(token, userData) {
   return request("/admin/users", {
     method: "POST",
@@ -164,7 +177,7 @@ export function getStates(token) {
   return request("/lookups/states", { headers: authHeaders(token) });
 }
 
-// ---------- Super Admin: users ----------
+// ---------- Employees (Super Admin and Manager) ----------
 
 export function getUsers(token) {
   return request("/admin/users", { headers: authHeaders(token) });

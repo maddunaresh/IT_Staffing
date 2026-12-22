@@ -26,11 +26,6 @@ import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
 
 import { createUser, getConsultants, getUsers } from "../api";
 
-const roleOptions = [
-  { label: "Manager", value: "Manager" },
-  { label: "Recruiter", value: "Recruiter" },
-  { label: "Marketer", value: "Bench Sales Marketer" },
-];
 
 const roleChipColor = {
   "Super Admin": "secondary",
@@ -56,7 +51,24 @@ function CountCard({ label, value }) {
   );
 }
 
-function CreateUserDialog({ open, token, onClose, onCreated }) {
+function formatDateTime(value) {
+  if (!value) return "Never";
+  const date = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function StatusText({ user }) {
+  if (!user.is_active) return <Typography variant="body2" color="text.secondary">Inactive</Typography>;
+  if (user.must_change_password)
+    return (
+      <Typography variant="body2" sx={{ color: "warning.dark" }} title="Has not signed in and set a password yet">
+        Invited
+      </Typography>
+    );
+  return <Typography variant="body2" sx={{ color: "success.main" }}>Active</Typography>;
+}
+
+function CreateUserDialog({ open, token, roleOptions, onClose, onCreated }) {
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -83,7 +95,7 @@ function CreateUserDialog({ open, token, onClose, onCreated }) {
       role: form.role,
     };
     if (!payload.first_name || !payload.last_name) {
-      setError("Enter the user's first and last name.");
+      setError("Enter the employee's first and last name.");
       return;
     }
 
@@ -102,7 +114,7 @@ function CreateUserDialog({ open, token, onClose, onCreated }) {
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
       <Box component="form" onSubmit={handleSubmit}>
-        <DialogTitle>Create user</DialogTitle>
+        <DialogTitle>Onboard employee</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
@@ -120,7 +132,7 @@ function CreateUserDialog({ open, token, onClose, onCreated }) {
               slotProps={{ htmlInput: { pattern: "\\+?[0-9 \\(\\)\\-]{7,20}", maxLength: 20 } }} />
             <TextField required name="email" label="Work email" type="email"
               value={form.email} onChange={update} disabled={busy}
-              helperText="The login password will be emailed to this address."
+              helperText="This is their login. A temporary password is emailed here; they must change it at first sign-in."
               slotProps={{ htmlInput: { maxLength: 254 } }} />
             <TextField select required name="role" label="Role"
               value={form.role} onChange={update} disabled={busy}>
@@ -133,7 +145,7 @@ function CreateUserDialog({ open, token, onClose, onCreated }) {
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="contained" disabled={busy || !form.role}>
-            {busy ? "Creating and emailing…" : "Create user"}
+            {busy ? "Creating and emailing…" : "Onboard and email"}
           </Button>
         </DialogActions>
       </Box>
@@ -143,6 +155,8 @@ function CreateUserDialog({ open, token, onClose, onCreated }) {
 
 export default function UsersPage({ session }) {
   const token = session.token;
+  // Roles this user may give (Super Admin: all three; Manager: Recruiter and Marketer).
+  const roleOptions = (session.user.onboard_roles ?? []).map((value) => ({ value, label: roleLabel(value) }));
 
   const [users, setUsers] = useState([]);
   const [consultantCount, setConsultantCount] = useState(null);
@@ -183,11 +197,13 @@ export default function UsersPage({ session }) {
         sx={{ mb: 3, justifyContent: "space-between", alignItems: { xs: "stretch", sm: "center" } }}
       >
         <Typography component="h1" variant="h4" sx={{ fontWeight: 700 }}>
-          Users
+          Employees
         </Typography>
-        <Button variant="contained" startIcon={<PersonAddOutlinedIcon />} onClick={() => setCreateOpen(true)}>
-          Create user
-        </Button>
+        {roleOptions.length > 0 && (
+          <Button variant="contained" startIcon={<PersonAddOutlinedIcon />} onClick={() => setCreateOpen(true)}>
+            Onboard employee
+          </Button>
+        )}
       </Stack>
 
       <Box
@@ -232,12 +248,14 @@ export default function UsersPage({ session }) {
                 <TableCell>Phone</TableCell>
                 <TableCell>Role</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell>Last sign-in</TableCell>
+                <TableCell>Added by</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {loading && (
                 <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 5 }}>
+                  <TableCell colSpan={7} align="center" sx={{ py: 5 }}>
                     <CircularProgress size={28} />
                   </TableCell>
                 </TableRow>
@@ -245,8 +263,8 @@ export default function UsersPage({ session }) {
 
               {!loading && visible.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
-                    No users in this group yet. Click “Create user” to add one.
+                  <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                    No employees in this group yet.
                   </TableCell>
                 </TableRow>
               )}
@@ -266,10 +284,10 @@ export default function UsersPage({ session }) {
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" sx={{ color: user.is_active ? "success.main" : "text.secondary" }}>
-                        {user.is_active ? "Active" : "Inactive"}
-                      </Typography>
+                      <StatusText user={user} />
                     </TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>{formatDateTime(user.last_login_at)}</TableCell>
+                    <TableCell sx={{ color: "text.secondary" }}>{user.created_by || "—"}</TableCell>
                   </TableRow>
                 ))}
             </TableBody>
@@ -280,10 +298,11 @@ export default function UsersPage({ session }) {
       <CreateUserDialog
         open={createOpen}
         token={token}
+        roleOptions={roleOptions}
         onClose={() => setCreateOpen(false)}
         onCreated={(user, label) => {
           setCreateOpen(false);
-          setToast(`${user.full_name}'s ${label} account was created. Login details were emailed to ${user.email}`);
+          setToast(`${user.full_name} was onboarded as ${label}. A temporary password was emailed to ${user.email}`);
           loadUsers();
         }}
       />
