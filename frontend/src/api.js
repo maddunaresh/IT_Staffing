@@ -5,7 +5,7 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   let response;
 
   try {
@@ -41,7 +41,9 @@ async function request(path, options = {}) {
         .join(". ");
     }
 
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status; // e.g. 403 = no access, 409 = already exists
+    throw error;
   }
 
   return data;
@@ -78,7 +80,7 @@ export function createUser(token, userData) {
 
 // ---------- Recruiting module ----------
 
-function authHeaders(token, json = false) {
+export function authHeaders(token, json = false) {
   return {
     ...(json ? { "Content-Type": "application/json" } : {}),
     Authorization: `Bearer ${token}`,

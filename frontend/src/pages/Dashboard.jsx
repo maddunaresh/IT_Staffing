@@ -38,8 +38,11 @@ function tabsFor(roles) {
 
   if (has("Super Admin") || has("Manager") || has(MARKETER)) {
     tabs.push({ id: "interviews", label: "Interviews" });
-    tabs.push({ id: "submissions", label: "Submissions" });
   }
+
+  // Everyone sees the tab; roles without access (e.g. Recruiter) get a
+  // "you don't have access" message inside it.
+  tabs.push({ id: "submissions", label: "Submissions" });
 
   return tabs;
 }

@@ -7,12 +7,14 @@ from app.modules.auth.router import router as auth_router
 from app.modules.users.router import router as users_router
 from app.modules.recruiting.router import router as recruiting_router
 from app.modules.lookups.router import router as lookups_router
+from app.modules.marketing.router import router as marketing_router
 
 app = FastAPI(title="IT Staffing API")
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(recruiting_router)
 app.include_router(lookups_router)
+app.include_router(marketing_router)
 
 
 
